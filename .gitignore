@@ -1,0 +1,11 @@
+*.pce
+*.sgx
+*.iso
+*.ovl
+*.out
+*.lst
+*.sym
+*.s
+# everything in gen/ is rebuilt by make
+gen/
+__pycache__/
