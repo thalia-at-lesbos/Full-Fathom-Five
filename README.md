@@ -22,7 +22,31 @@ the song ends if it empties.
     make        # writes riffstorm.pce
     make run    # opens it in Mesen (set up a controller for port 1 first)
 
-Needs Python 3 (standard library only) and the toolchain in the parent folder.
+## Environment
+
+The toolchain is not part of this repository. The Makefile runs everything through
+`../../start-tg16-dev.sh`, so it expects this layout:
+
+    tg16/
+      start-tg16-dev.sh               sets PATH, PCE_INCLUDE and PCE_PCEAS
+      huc-2026-11-04-Linux/huc/       HuC/HuCC toolchain
+      Mesen_2.1.1_Linux_ARM64/        Mesen2 emulator
+      projects/riffstorm/             this repository
+
+If your script is somewhere else, use `make ENV=/path/to/start-tg16-dev.sh`. If `hucc` and
+`Mesen` are already on your `PATH` and those variables are set, use `make ENV=`.
+
+| Tool | Needed for | Version used |
+| --- | --- | --- |
+| HuCC and PCEAS | building | 2026-11-04 release, compiled from source for ARM64 |
+| Python 3 | building the art and music (standard library only) | 3.13 |
+| GNU Make | building | |
+| Mesen2 | playing | 2.1.1 |
+| .NET 8 runtime | running Mesen2 | 8.0 |
+| SDL2 | running Mesen2 | 2.32 |
+
+Developed on Debian 13 (ARM64). In Mesen, set port 1 to a PC Engine controller. If Mesen is
+already open, `make run` loads the game in the existing window.
 
 ## How it works
 
