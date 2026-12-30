@@ -1,4 +1,4 @@
-# Riffstorm
+# Full Fathom Five
 
 A rhythm game for the TurboGrafx-16 / PC Engine: rock-guitar note charts played on a
 Tempest-style 3D tube. Standard HuCard, 60 frames per second.
@@ -19,7 +19,7 @@ the song ends if it empties.
 
 ## Building
 
-    make        # writes riffstorm.pce
+    make        # writes full-fathom-five.pce
     make run    # opens it in Mesen (set up a controller for port 1 first)
 
 ## Environment
@@ -31,7 +31,7 @@ The toolchain is not part of this repository. The Makefile runs everything throu
       start-tg16-dev.sh               sets PATH, PCE_INCLUDE and PCE_PCEAS
       huc-2026-11-04-Linux/huc/       HuC/HuCC toolchain
       Mesen_2.1.1_Linux_ARM64/        Mesen2 emulator
-      projects/riffstorm/             this repository
+      projects/full-fathom-five/      this repository
 
 If your script is somewhere else, use `make ENV=/path/to/start-tg16-dev.sh`. If `hucc` and
 `Mesen` are already on your `PATH` and those variables are set, use `make ENV=`.
@@ -50,7 +50,7 @@ already open, `make run` loads the game in the existing window.
 
 ## How it works
 
-- `riffstorm.c`: screens and main loop
+- `full-fathom-five.c`: screens and main loop
 - `src/tube.c`: the tube. Tiles store a depth slice, not a color. Each lane has its own 7
   palette entries, rewritten every frame, so 84 polygon colors animate with no tile updates.
 - `src/game.c`: chart, judging, scoring and sprites

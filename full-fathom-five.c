@@ -1,5 +1,5 @@
 /*
- * RIFFSTORM - a rhythm game for the TurboGrafx-16 / PC Engine.
+ * FULL FATHOM FIVE - a rhythm game for the TurboGrafx-16 / PC Engine.
  * Notes ride down a 3D tube; steer the claw to their lane and strum on the beat.
  */
 #include "huc.h"
@@ -60,7 +60,7 @@ void twinkle(void)
 	}
 }
 
-/* One row of the logo: 32-pixel columns, each a 32x32 sprite over a 32x16 one. */
+/* One row of the logo: 32-pixel columns, each a 32x32 sprite, over a 32x16 one if tall. */
 void draw_logo(unsigned char row, unsigned char columns, int x, int y)
 {
 	unsigned int top, bottom;
@@ -68,10 +68,10 @@ void draw_logo(unsigned char row, unsigned char columns, int x, int y)
 	bottom = logo_pat[row + 1];
 	do {
 		spr_add(x, y, top, 0x118C);
-		spr_add(x, y + 32, bottom, 0x018C);
+		if (bottom) spr_add(x, y + 32, bottom, 0x018C);
 		x += 32;
 		top += 8;
-		bottom += 4;
+		if (bottom) bottom += 4;
 	} while (--columns);
 }
 
@@ -90,8 +90,9 @@ unsigned char title(void)
 	disp_on();
 	for (;;) {
 		spr_begin();
-		draw_logo(0, 6, 32, 46 + wobble[(anim >> 3) & 15]);
-		draw_logo(2, 8, 0, 102 + wobble[((anim >> 3) + 4) & 15]);
+		draw_logo(0, 5, 48, 37 + wobble[(anim >> 3) & 15]);
+		draw_logo(2, 8, 0, 74 + wobble[((anim >> 3) + 3) & 15]);
+		draw_logo(4, 5, 48, 128 + wobble[((anim >> 3) + 6) & 15]);
 		tube_shade((beat_count << 1) + (beat_phase >= 14));
 		tube_colors(mus_theme, beat_phase);
 		twinkle();

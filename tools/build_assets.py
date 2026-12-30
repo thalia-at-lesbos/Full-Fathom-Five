@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds every graphic for Riffstorm from 3D polygon models (standard library only).
+"""Builds every graphic for Full Fathom Five from 3D polygon models (standard library only).
 
 Usage: build_assets.py OUTDIR
 
@@ -369,6 +369,17 @@ GLYPH = {       # convex pieces on a 10 x 12 grid
           R((1.8, 9.3), (8.2, 9.3), (9, 12), (1, 12))],
     'F': [R((0, 0), (3, 0), (3, 10), (0, 12)), R((3, 0), (10, 0), (8.6, 2.7), (3, 2.7)),
           R((3, 4.9), (8.4, 4.9), (7.2, 7.4), (3, 7.4))],
+    'U': [R((0, 0), (3, 0), (3, 10), (0, 10)), R((7, 0), (10, 0), (10, 10), (7, 10)),
+          R((0, 9.2), (10, 9.2), (10, 10), (8, 12), (2, 12), (0, 10))],
+    'L': [R((0, 0), (3, 0), (3, 12), (0, 12)), R((3, 9.3), (10, 9.3), (8.6, 12), (3, 12))],
+    'A': [R((2, 0), (8, 0), (10, 2), (0, 2)), R((0, 2), (3, 2), (3, 12), (0, 12)),
+          R((7, 2), (10, 2), (10, 12), (7, 12)), R((3, 2), (7, 2), (7, 2.8), (3, 2.8)),
+          R((3, 5.8), (7, 5.8), (7, 8.4), (3, 8.4))],
+    'H': [R((0, 0), (3, 0), (3, 12), (0, 12)), R((7, 0), (10, 0), (10, 12), (7, 12)),
+          R((3, 4.6), (7, 4.6), (7, 7.3), (3, 7.3))],
+    'V': [R((0, 0), (3.2, 0), (6.2, 12), (4.2, 12)), R((6.8, 0), (10, 0), (5.8, 12), (3.8, 12))],
+    'E': [R((0, 0), (3, 0), (3, 12), (0, 12)), R((3, 0), (10, 0), (8.6, 2.7), (3, 2.7)),
+          R((3, 4.7), (8.6, 4.7), (7.6, 7.3), (3, 7.3)), R((3, 9.3), (8.6, 9.3), (10, 12), (3, 12))],
     'S': [R((2, 0), (10, 0), (8.6, 2.7), (2.6, 2.7)), R((2, 0), (3, 2.7), (3, 5), (0, 5), (0, 2)),
           R((0, 4.6), (8, 4.6), (10, 7.2), (2, 7.2)), R((7, 7), (10, 7), (10, 10), (8, 12), (7, 9.5)),
           R((1.4, 9.3), (7.6, 9.3), (8, 12), (0, 12))],
@@ -383,37 +394,38 @@ GLYPH = {       # convex pieces on a 10 x 12 grid
 
 def build_logo():
     data, rows = [], []
-    for word, vy in (('RIFF', 34), ('STORM', -34)):
-        W = (len(word) * 48 + 31) & ~31
-        left = (W - len(word) * 48) / 2
-        c = Canvas(W, 48)
-        front = Canvas(W, 48)
-        gx, gy = 3.9, 3.2
+    # word, sprite height, top margin, glyph scale, height above the vanishing point
+    for word, H, top, gx, gy, vy in (('FULL', 32, 3, 3.2, 1.95, 32), ('FATHOM', 48, 4, 3.3, 3.2, 8),
+                                     ('FIVE', 32, 5, 3.2, 1.95, -32)):
+        W = (len(word) * 40 + 31) & ~31
+        left = (W - len(word) * 40) / 2
+        c = Canvas(W, H)
+        front = Canvas(W, H)
 
         def draw(cv, scale, ox, oy, col):
             for i, ch in enumerate(word):
                 for piece in GLYPH[ch]:
                     pts = []
                     for x, y in piece:
-                        X = left + i * 48 + 4.5 + x * gx - W / 2
-                        Y = 5 + y * gy - 24
-                        pts.append((W / 2 + X * scale + ox, 24 + Y * scale + oy))
+                        X = left + i * 40 + 3.5 + x * gx - W / 2
+                        Y = top + y * gy - H / 2
+                        pts.append((W / 2 + X * scale + ox, H / 2 + Y * scale + oy))
                     cv.poly(pts, col)
         for k in range(9, 0, -1):           # extrude toward the vanishing point
             draw(c, 1 - k * .008, 0, vy * k * .017, 7 if k > 5 else 6)
         draw(front, 1, 0, 0, 1)
-        for y in range(48):
+        for y in range(H):
             for x in range(W):
                 if front.p[y][x]:
-                    edge = any(not (0 <= x + i < W and 0 <= y + j < 48) or not front.p[y + j][x + i]
+                    edge = any(not (0 <= x + i < W and 0 <= y + j < H) or not front.p[y + j][x + i]
                                for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                    band = min(3, max(0, (y - 5) // 10))
+                    band = min(3, max(0, int((y - top) / (gy * 3.1))))
                     c.p[y][x] = 1 if edge else 2 + band
         rows.append((CLAW_BASE + len(data)) >> 5)
-        for x0 in range(0, W, 32):          # 32-wide columns: 32x32 over 32x16
+        for x0 in range(0, W, 32):          # 32-wide columns: 32x32, over 32x16 if tall
             data += c.cells(x0, 0, 32, 32)
-        rows.append((CLAW_BASE + len(data)) >> 5)
-        for x0 in range(0, W, 32):
+        rows.append((CLAW_BASE + len(data)) >> 5 if H > 32 else 0)
+        for x0 in range(0, W if H > 32 else 0, 32):
             data += c.cells(x0, 32, 32, 16)
         assert (CLAW_BASE + len(data)) % 256 == 0
     assert CLAW_BASE + len(data) <= 0x7F00, len(data)
