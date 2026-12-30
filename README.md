@@ -7,15 +7,23 @@ Tempest-style 3D tube. Standard HuCard, 60 frames per second.
 
 | Button | Action |
 | --- | --- |
-| Left / Right | Move the claw around the rim (Right = counterclockwise, so it moves right at the bottom) |
+| Left / Right | Choose a song; in a song, move the claw around the rim (Right = counterclockwise, so it moves right at the bottom) |
 | I | Strum when a gem reaches the rim in your lane. Keep holding for gems with a trail |
-| II | Superzapper, when the ZAP meter is full: clears the tube and doubles your score for 4 bars |
+| II | Back to the title (song select); in a song, Superzapper, when the ZAP meter is full: clears the tube and doubles your score for 4 bars |
 | Run | Start / pause |
-| Select | Watch the demo (title screen) |
+| Select | Watch a demo (title screen); the songs take turns |
 
 Bright rings reach the rim exactly on the beat. Every 10 hits in a row raises the multiplier,
 up to X4. Missing a note silences your guitar until the next hit and drains the ROCK meter;
 the song ends if it empties.
+
+Each song has a lane on the song select screen, and a preview plays when you stop on one.
+Best scores are kept until the console is switched off.
+
+| Song | Style | Tempo | Level |
+| --- | --- | --- | --- |
+| Voltage Heart | Arena rock | 128 BPM | 3 |
+| Neon Undertow | Electropop | 112 BPM | 2 |
 
 ## Building
 
@@ -57,15 +65,19 @@ already open, `make run` loads the game in the existing window.
 - `src/music.c`: six-channel PSG player
 - `src/video.c`: sprite table, frame sync and far-memory copies
 - `tools/build_assets.py`: projects and rasterizes all the 3D polygon art
-- `tools/build_songs.py`: compiles songs, and derives the note chart from the guitar part
-- `songs/arena.py`: the demo song, "Voltage Heart"
+- `tools/build_songs.py`: compiles songs, and derives each note chart from the player's part
+- `tools/tempo.py`: supported tempos and the tube's color ramps
+- `songs/setlist.py`: the songs in the game
 
-## Editing the song
+## Adding a song
 
-Each bar in `songs/arena.py` is 16 sixteenth-notes written as `NOTE:LENGTH`. The chart
-follows the guitar part automatically: melody direction steers the lanes, and notes at least
-6 sixteenths long become sustains. Tempo is fixed at 128 BPM (7 frames per sixteenth); the tube
-animation relies on that, so `ROW` in `build_songs.py` and `BEAT` in `build_assets.py` go together.
+1. Write `songs/yoursong.py`, using `arena.py` or `neon.py` as a guide. Each bar is 16
+   sixteenth-notes written as `NOTE:LENGTH`, and `section.py` explains the fields.
+2. Add it to `SONGS` in `songs/setlist.py`, with its name, style, level and preview section.
+3. Run `make`. The song select screen picks it up. There is room for 12.
 
-To add a song, append to `SONGS`; `mus_open(n)` selects one. All songs share one 8 KB bank
-(the demo uses about 4 KB).
+The chart follows the player's part automatically: melody direction steers the lanes, and notes
+at least 6 sixteenths long become sustains.
+
+Each song has four color themes, its own 8 KB of space (these two use about 4 KB) and one of the
+tempos in `tools/tempo.py`: 7 frames per sixteenth is 128 BPM, and 8 is 112 BPM.

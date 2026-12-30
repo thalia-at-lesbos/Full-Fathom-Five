@@ -1,11 +1,14 @@
-"""Demo song: "Voltage Heart", an original arena rock anthem. 128 BPM, 48 bars, 90 seconds.
+"""Demo song: "Voltage Heart", an original arena rock anthem. 128 BPM, 48 bars, 90 seconds."""
+from section import Section, arp, eighths, push
 
-Each bar is 16 sixteenth-notes written as NOTE:LENGTH ('-' is a rest).
-See tools/build_songs.py for the instruments.
-"""
-from collections import namedtuple
-Section = namedtuple('Section', 'name theme gtr gtr_ins lead lead_ins rhythm rhythm_ins '
-                                'bass kick hats lanes')
+ROW = 7
+SCALE = [0, 2, 4, 6, 7, 9, 11]          # G major, for the harmony part
+THEMES = [      # checker A, checker B, beat line, spokes
+    ((.8, .4, 4.6), (.2, .1, 1.8), (2, 5, 7), (2, 3, 7)),       # verse: indigo
+    ((0, 3.4, 3.2), (0, 1, 1.6), (4, 7, 5), (0, 6, 5)),         # build: teal
+    ((5, .3, 3.8), (1.8, 0, 2.2), (7, 5, 1), (7, 2, 6)),        # chorus: magenta
+    ((5.6, 1.3, 0), (2, 0, .6), (7, 7, 2), (7, 4, 0)),          # solo: fire
+]
 
 # ---- guitar: the part the player performs (it goes silent when notes are missed)
 RIFF = ['E3:3 E3:3 G3:2 A3:4 G3:2 E3:2',
@@ -35,10 +38,6 @@ SOLO = ['E5:2 G5:2 A5:2 B5:4 A5:2 G5:2 E5:2',
         'A5:4 C6:4 D6:8']
 
 # ---- backing
-def eighths(n): return ' '.join([n + ':2'] * 8)
-def push(n):    return '%s:3 %s:3 %s:2 %s:4 %s:4' % ((n,) * 5)
-def arp(a, b, c): return ' '.join('%s:2' % n for n in (a, b, c, b, a, b, c, b))
-
 E_BASS = [eighths('E2')] * 3 + ['C2:2 C2:2 D2:2 D2:2 G2:2 G2:2 F#2:2 F#2:2']
 V_BASS = [eighths('E2')] * 3 + ['C2:2 C2:2 B2:2 B2:2 A2:2 A2:2 G2:2 G2:2']
 E_CHUG = [eighths('E3')] * 3 + ['C3:4 D3:4 G3:4 F#3:4']
@@ -58,7 +57,7 @@ ROLL  = 'S.S.S.S.SSSSSSSS'
 R8, HAT, OPEN = 'r.r.r.r.r.r.r.r.', 'h.h.h.h.h.h.h.h.', 'h.h.h.o.h.h.h.o.'
 CR = lambda s: 'C' + s[1:]
 
-arena = [
+SECTIONS = [
     Section('intro', 0, RIFF, 'chord', None, None, [None, None] + E_CHUG[2:], 'mute',
             [None, None] + E_BASS[2:], ['K.......K.......', 'K.......K...K.K.', BEAT1[0], FILL],
             ['h...h...h...h...', 'h...h...h...h...', CR(OPEN), OPEN], (0, 5)),
@@ -81,5 +80,4 @@ arena = [
             [CR(OPEN), OPEN, OPEN, 'C...............'], (0, 5)),
 ]
 
-SONGS = [dict(name='title', loop=1, sections=[arena[0], arena[3]], chart=False),
-         dict(name='voltage_heart', loop=0, sections=arena, chart=True)]
+TITLE_SECTIONS = [SECTIONS[0], SECTIONS[3]]       # the title screen loops these

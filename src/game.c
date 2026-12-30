@@ -3,7 +3,6 @@
 #define HIT_WINDOW	7	/* frames either side of the beat */
 #define PERFECT_WINDOW	3
 #define METER_MAX	48
-#define ZAP_FRAMES	448	/* four bars of double score */
 
 #define N_LIVE	0
 #define N_HOLD	1
@@ -45,12 +44,31 @@ const unsigned int lane_flip[12] = {
 const unsigned char lane_color[12] = { 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 2, 3 };
 
 int px, py;
+int approach;				/* frames from the far end to the rim */
+unsigned int pos_base[3], depth_base;	/* this tempo's flight path tables */
+unsigned int best_score[NUM_SONGS + 1];
+
+/* Open a song and set up everything that depends on its tempo. */
+void song_open(unsigned char song)
+{
+	unsigned char i;
+	unsigned int a;
+	mus_open(song);
+	approach = (int) row_frames << 4;
+	a = pos_start[mus_tempo] + OVERSHOOT;
+	for (i = 0; i < 3; ++i) {
+		pos_base[i] = a;
+		a += approach + OVERSHOOT + 1;
+	}
+	depth_base = depth_start[mus_tempo] + OVERSHOOT;
+	beat_phase = beat_count = 0;
+}
 
 /* Screen position of a gem's center, "rem" frames before it reaches the rim. */
 void lane_pos(unsigned char lane, int rem)
 {
 	unsigned int i;
-	i = (unsigned int) lane_art[lane] * POS_STRIDE + rem + OVERSHOOT;
+	i = pos_base[lane_art[lane]] + rem;
 	px = pos_x[i];
 	py = pos_y[i];
 	if (lane >= 3 && lane < 9) px = -px;
@@ -156,7 +174,7 @@ void chart_fetch(void)
 
 void chart_spawn(void)
 {
-	while (!chart_done && next_time - song_pos <= APPROACH) {
+	while (!chart_done && next_time - song_pos <= approach) {
 		note_time[tail] = next_time;
 		note_lane[tail] = next_note[2];
 		note_len[tail] = next_note[3];
@@ -171,7 +189,7 @@ void chart_spawn(void)
 void song_step(void)
 {
 	++song_pos;
-	if (++beat_phase == BEAT) {
+	if (++beat_phase == beat_frames) {
 		beat_phase = 0;
 		++beat_count;
 		if (song_pos < 0) fx_play(INS_CLANK, 60, 8);	/* count-in */
@@ -183,7 +201,7 @@ void song_step(void)
 	if (zap_time) {
 		--zap_time;
 		if ((zap_time & 15) == 0) {
-			zap = zap_time / 10;
+			zap = zap_time / 11;
 			hud_dirty |= HUD_ZAP | HUD_STREAK;
 		}
 	}
@@ -222,7 +240,7 @@ void superzap(void)
 			note_state[i] = N_DONE;
 		}
 	}
-	zap_time = ZAP_FRAMES;
+	zap_time = (int) row_frames << 6;		/* four bars of double score */
 	for (i = 0; i < 12; ++i) lane_flash[i] = 16;
 	fx_play(INS_ZAP, 84, 20);
 }
@@ -269,7 +287,7 @@ void controls(void)
 	}
 
 	if (hold_note != 255) {		/* sustains pay while I stays down */
-		if (note_time[hold_note] + (int) note_len[hold_note] * ROW_FRAMES - 8 <= song_pos) {
+		if (note_time[hold_note] + (int) note_len[hold_note] * row_frames - 8 <= song_pos) {
 			note_state[hold_note] = N_DONE;
 			hold_note = 255;
 		} else if (!(pad & JOY_I) || claw != note_lane[hold_note]) {
@@ -341,15 +359,15 @@ void draw_notes(void)
 		if (note_state[i] != N_HOLD) {
 			if (d < -OVERSHOOT) continue;
 			lane_pos(lane, d);
-			k = (lane_art[lane] << 4) + depth_frame[d + OVERSHOOT];
+			k = (lane_art[lane] << 4) + depth_frame[depth_base + d];
 			if (note_big[k])
 				spr_add(px - 16, py - 16, note_pat[k], lane_flip[lane] | 0x1180 | pal);
 			else
 				spr_add(px - 8, py - 8, note_pat[k], lane_flip[lane] | 0x0080 | pal);
 		}
 		for (n = note_len[i] >> 1; n; --n) {	/* sustain trail */
-			d += ROW_FRAMES * 2;
-			if (d > APPROACH) break;
+			d += row_frames * 2;
+			if (d > approach) break;
 			if (d < 0) continue;
 			lane_pos(lane, d);
 			k = 0;
@@ -385,12 +403,13 @@ void draw_tube(void)
 	tube_colors(mus_theme, beat_phase);
 }
 
-void game_reset(void)
+void game_reset(unsigned char song)
 {
+	song_open(song);
 	head = tail = 0;
 	chart_done = started = 0;
-	song_pos = -APPROACH - 1;
-	beat_phase = BEAT - 1;
+	song_pos = -approach - 1;
+	beat_phase = beat_frames - 1;
 	beat_count = 0;
 	claw = 2;
 	claw_repeat = 1;
@@ -406,7 +425,6 @@ void game_reset(void)
 	zap = 0;
 	zap_time = 0;
 	old_pad = 0xFF;
-	mus_open(1);
 	chart_ptr = mus_chart;
 	chart_fetch();
 	hud_dirty = HUD_SCORE | HUD_STREAK | HUD_ZAP | HUD_ROCK;

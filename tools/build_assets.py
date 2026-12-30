@@ -9,13 +9,12 @@ A tile only ever touches two neighboring lanes, and palette N holds lanes N and 
 which lets all 12 lanes be lit independently.
 """
 import math, os, struct, sys
+from tempo import TEMPI, approach, grb, mix
 
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
 
 LANES = 12
-BEAT = 28              # frames per beat (7 frames per 16th note, 128 BPM)
-APPROACH = BEAT * 4    # frames a note takes from the far end to the rim
 OVERSHOOT = 15         # frames a missed note keeps flying past the rim
 ZFAR = 3.4
 GEM_MID = 5            # gems are centered this far above the tube wall
@@ -48,8 +47,9 @@ GAME = web(106, 98, 128, 112, [1, 1, 1, 1])
 TITLE = web(126, 100, 128, 98, [1.0, .74, 1.0, .82])
 
 
-def z_of(d):
-    return 1 + d / APPROACH * (ZFAR - 1)
+def z_of(t):
+    """Depth of a note, t = time left as a fraction of the whole trip."""
+    return 1 + t * (ZFAR - 1)
 
 
 def render_web(w, name, stars):
@@ -78,7 +78,7 @@ def render_web(w, name, stars):
             if (1 - s) * r < 1.2 or 1 / s > ZFAR * .97 or near < .36 + .5 * s:
                 pix[y][x] = 15
                 continue
-            d = max(0, (1 / s - 1) / (ZFAR - 1) * APPROACH)
+            d = max(0, (1 / s - 1) / (ZFAR - 1) * 112)     # 28 slices, 4 units each
             fog = (d - 62) / 75
             if fog * 16 > bayer[y & 3][x & 3] + .5:
                 continue
@@ -239,15 +239,21 @@ def build_notes():
                 addr[i] = alloc(d, 256 if size == 32 else 64)
     tables['note_pat'] = ('unsigned int', [a >> 5 for a in addr])
     tables['note_big'] = ('unsigned char', [int(s == 32) for s, _ in shapes])
-    px, py, fr = [], [], []
-    for o in range(3):
-        for d in range(-OVERSHOOT, APPROACH + 1):
-            x, y = project(lane_frame(o), 0, GEM_MID, z_of(d))
-            px.append(round(x))
-            py.append(round(y))
-    for d in range(-OVERSHOOT, APPROACH + 1):
-        s = 1 / z_of(d)
-        fr.append(min(range(16), key=lambda k: abs(scales[k] - s)))
+    px, py, fr, pstart, fstart = [], [], [], [], []
+    for row in TEMPI:                   # one set of flight paths per tempo
+        pstart.append(len(px))
+        fstart.append(len(fr))
+        A = approach(row)
+        for o in range(3):
+            for d in range(-OVERSHOOT, A + 1):
+                x, y = project(lane_frame(o), 0, GEM_MID, z_of(d / A))
+                px.append(round(x))
+                py.append(round(y))
+        for d in range(-OVERSHOOT, A + 1):
+            s = 1 / z_of(d / A)
+            fr.append(min(range(16), key=lambda k: abs(scales[k] - s)))
+    tables['pos_start'] = ('unsigned int', pstart)
+    tables['depth_start'] = ('unsigned int', fstart)
     tables['pos_x'] = ('unsigned char', px)
     tables['pos_y'] = ('unsigned char', py)
     tables['depth_frame'] = ('unsigned char', fr)
@@ -435,62 +441,6 @@ def build_logo():
 
 
 # ---------------------------------------------------------------- colors
-def grb(c):
-    r, g, b = (max(0, min(7, int(v + .5))) for v in c)
-    return g << 6 | r << 3 | b
-
-
-def mix(a, b, t):
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
-
-
-THEMES = [      # checker A, checker B, beat line, spokes
-    ((.8, .4, 4.6), (.2, .1, 1.8), (2, 5, 7), (2, 3, 7)),        # verse: indigo
-    ((0, 3.4, 3.2), (0, 1, 1.6), (4, 7, 5), (0, 6, 5)),          # build: teal
-    ((5, .3, 3.8), (1.8, 0, 2.2), (7, 5, 1), (7, 2, 6)),         # chorus: magenta
-    ((5.6, 1.3, 0), (2, 0, .6), (7, 7, 2), (7, 4, 0)),           # solo: fire
-]
-SHADES = (1.0, .8, .62, .46)
-RAMP_BYTES = BEAT * 14
-
-
-def ramp(ca, cb, line, invert, glow=0):
-    out = []
-    for s in range(BEAT):
-        for p in range(7):
-            u = (p * 4 + s + 2) % BEAT
-            # soft checker edge keeps the motion smooth between 4-frame slices
-            half = min(1, max(0, .5 + (14 - abs(u - 7) - 7) / 4))
-            c = mix(cb, ca, 1 - half if invert else half)
-            dist = min(u, BEAT - u)
-            c = mix(c, line, max(0, 1 - dist / 4.5))
-            c = mix(c, (7, 7, 7), glow)
-            out.append(grb(c))
-    return out
-
-
-def build_themes():
-    for n, (a, b, line, spoke) in enumerate(THEMES):
-        ws = []
-        for sh in SHADES:                               # 0-7: lit facets x checker phase
-            for inv in (0, 1):
-                k = lambda c: tuple(v * sh for v in c)
-                ws += ramp(k(a), k(b), mix(k(line), line, .4), inv)
-        for inv in (0, 1):                              # 8-9: the claw's lane
-            ws += ramp(mix(a, (7, 7, 3), .45), mix(b, (6, 6, 2), .32), (7, 7, 7), inv)
-        for g in (.6, .35, .15, 0):                     # 10-13: hit flash, fading
-            ws += ramp(mix(a, line, .6), mix(b, line, .5), (7, 7, 7), 0, g)
-        for inv in (0, 1):                              # 14-15: superzapper
-            ws += ramp((1, 6, 7), (2, 1, 6), (7, 7, 7), inv)
-        ws += ramp((6, 0, 0), (3, 0, 0), (7, 2, 1), 0)  # 16: miss
-        ws += ramp((2, 7, 2), (6, 7, 3), (7, 7, 7), 0)  # 17: sustain held
-        assert len(ws) * 2 == 18 * RAMP_BYTES
-        for s in range(BEAT):                           # spokes pulse on the beat
-            ws.append(grb(mix(spoke, (7, 7, 7), max(0, 1 - s / 10) * .8)))
-            # (offset 18 * RAMP_BYTES)
-        save('theme%d.bin' % n, words(ws))
-
-
 def build_palettes():
     P = lambda *c: ([0] + [grb(x) for x in c] + [0] * 16)[:16]
 
@@ -524,13 +474,13 @@ n2 = render_web(TITLE, 'web_title', 40)
 build_notes(); build_tails(); build_burst(); build_hub(); build_claw(); build_logo()
 assert SPR_BASE + len(spr) <= CLAW_BASE, hex(SPR_BASE + len(spr))
 save('sprites.bin', words(spr))
-build_themes(); build_palettes(); build_hud()
+build_palettes(); build_hud()
 with open(os.path.join(OUT, 'tables.h'), 'w') as f:
     f.write('/* Generated by tools/build_assets.py */\n')
-    for k, v in dict(BEAT=BEAT, APPROACH=APPROACH, OVERSHOOT=OVERSHOOT, LANES=LANES,
-                     POS_STRIDE=APPROACH + OVERSHOOT + 1, CHR_BASE=CHR_BASE, SPR_BASE=SPR_BASE,
+    for k, v in dict(OVERSHOOT=OVERSHOOT, LANES=LANES,
+                     CHR_BASE=CHR_BASE, SPR_BASE=SPR_BASE,
                      CLAW_BASE=CLAW_BASE, WEB_GAME_WORDS=n1, WEB_TITLE_WORDS=n2,
-                     SPR_WORDS=len(spr), LOGO_WORDS=tables.pop('LOGO_WORDS'), RAMP_BYTES=RAMP_BYTES).items():
+                     SPR_WORDS=len(spr), LOGO_WORDS=tables.pop('LOGO_WORDS')).items():
         f.write('#define %s %d\n' % (k, v))
     for k, (t, v) in tables.items():
         f.write('const %s %s[%d] = {\n' % (t, k, len(v)))

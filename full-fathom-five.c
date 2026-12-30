@@ -13,14 +13,10 @@
 #incbin(logo_art, "gen/logo.bin");
 #incbin(spr_pal_data, "gen/sprites.pal");
 #incbin(hud_chr, "gen/hud.chr");
-#incbin(theme0, "gen/theme0.bin");
-#incbin(theme1, "gen/theme1.bin");
-#incbin(theme2, "gen/theme2.bin");
-#incbin(theme3, "gen/theme3.bin");
-#incbin(songs, "gen/songs.bin");
 
 #include "gen/tables.h"
 #include "gen/music.h"
+#include "gen/songs.h"
 
 #define HUD_CHR	0x3300
 #define RGB(r, g, b)	(((g) << 6) | ((r) << 3) | (b))
@@ -83,9 +79,8 @@ unsigned char title(void)
 
 	load_screen(0);
 	text(9, 26, "SELECT - DEMO", 12);
-	mus_open(0);
+	song_open(0);
 	mus_on = 1;
-	beat_phase = beat_count = 0;
 	idle = 0;
 	disp_on();
 	for (;;) {
@@ -93,7 +88,7 @@ unsigned char title(void)
 		draw_logo(0, 5, 48, 37 + wobble[(anim >> 3) & 15]);
 		draw_logo(2, 8, 0, 74 + wobble[((anim >> 3) + 3) & 15]);
 		draw_logo(4, 5, 48, 128 + wobble[((anim >> 3) + 6) & 15]);
-		tube_shade((beat_count << 1) + (beat_phase >= 14));
+		tube_shade((beat_count << 1) + (beat_phase >= beat_frames >> 1));
 		tube_colors(mus_theme, beat_phase);
 		twinkle();
 		if ((anim & 31) == 0) text(11, 24, "PRESS RUN", 14);
@@ -101,7 +96,7 @@ unsigned char title(void)
 		frame_sync();
 		for (i = ticks; i; --i) {
 			mus_tick();
-			if (++beat_phase == BEAT) {
+			if (++beat_phase == beat_frames) {
 				beat_phase = 0;
 				++beat_count;
 			}
@@ -110,6 +105,95 @@ unsigned char title(void)
 		if (pad & (JOY_RUN | JOY_I)) return 0;
 		if (pad & JOY_SEL) return 1;
 		if (++idle == 2700) return 1;
+	}
+}
+
+/* Clear the middle of the screen for text. */
+void panel(void)
+{
+	unsigned char y;
+	for (y = 7; y < 21; ++y) text(6, y, "                    ", 12);
+}
+
+/* Song select: one lane per song, and the claw points at the current one.
+   Returns the song to play, or 0 to go back to the title. */
+unsigned char song_select(unsigned char song)
+{
+	unsigned char i, pad, wait, move;
+
+	load_screen(1);
+	panel();
+	text(10, 8, "SELECT SONG", 14);
+	text(1, 25, "II-BACK", 12);
+	text(25, 25, "I-PLAY", 12);
+	memset(lane_flash, 0, 12);
+	strum_time = 0;
+	move = 1;
+	for (;;) {
+		if (move) {		/* show the newly chosen song */
+			mus_silence();
+			song_open(song);
+			claw = song <= 4 ? 4 - song : 16 - song;
+			text(6, 10, "                    ", 12);
+			text(6, 11, "                    ", 12);
+			text(6, 10, SONG_NAME, 12);
+			text(6, 11, SONG_STYLE, 14);
+			text(9, 13, "LENGTH", 12);
+			text(18, 13, SONG_LENGTH, 12);
+			text(9, 15, "LEVEL       ", 12);
+			for (i = 0; i < SONG_LEVEL; ++i) text(18 + i, 15, "*", 14);
+			text(9, 17, "BEST", 12);
+			put_number(best_score[song], 5, 17, 17);
+			text(22, 17, best_score[song] ? "0" : " ", 12);
+			if (song > 1) text(12, 19, "<", 14); else text(12, 19, " ", 14);
+			if (song < NUM_SONGS) text(18, 19, ">", 14); else text(18, 19, " ", 14);
+			text(15, 19, "/", 12);
+			put_number(song, 2, 13, 19);
+			put_number(NUM_SONGS, NUM_SONGS < 10 ? 1 : 2, 16, 19);
+			lane_flash[claw] = 16;
+			wait = 30;
+			move = 0;
+			disp_on();
+		}
+		spr_begin();
+		draw_claw();
+		tube_shade(beat_count);
+		for (i = 1; i <= NUM_SONGS; ++i) {
+			pad = i <= 4 ? 4 - i : 16 - i;
+			lane_ramp[pad] = RAMP_FLASH + 3;
+		}
+		lane_ramp[claw] = RAMP_CLAW + (claw & 1);
+		if (lane_flash[claw]) {
+			--lane_flash[claw];
+			lane_ramp[claw] = RAMP_FLASH + 3 - (lane_flash[claw] >> 2);
+		}
+		tube_colors(mus_theme, beat_phase);
+		twinkle();
+		frame_sync();
+		for (i = ticks; i; --i) {
+			if (wait) {
+				if (--wait == 0) {	/* rest on a song to hear it */
+					mus_preview();
+					beat_phase = beat_count = 0;
+				}
+			}
+			mus_tick();
+			if (++beat_phase == beat_frames) {
+				beat_phase = 0;
+				++beat_count;
+			}
+		}
+		pad = joytrg(0);
+		if (pad & (JOY_RUN | JOY_I)) return song;
+		if (pad & JOY_II) return 0;
+		if ((pad & JOY_RIGHT) && song < NUM_SONGS) {
+			++song;
+			move = 1;
+		}
+		if ((pad & JOY_LEFT) && song > 1) {
+			--song;
+			move = 1;
+		}
 	}
 }
 
@@ -122,7 +206,7 @@ void results(unsigned char failed)
 	frame_sync();
 	pct = 0;
 	if (total) pct = hits * 100 / total;
-	for (y = 7; y < 21; ++y) text(6, y, "                    ", 12);
+	panel();
 	if (failed) {
 		text(10, 8, "SONG FAILED", 14);
 	} else {
@@ -143,11 +227,15 @@ void results(unsigned char failed)
 	text(23, 13, "%", 12);
 	text(8, 15, "BEST STREAK", 12);
 	put_number(best_streak, 4, 20, 15);
+	if (score > best_score[mus_song]) {
+		best_score[mus_song] = score;
+		text(11, 9, "NEW BEST!", 12);
+	}
 	text(11, 19, "PRESS RUN", 14);
 	do {
 		tube_shade(anim >> 3);
 		if (failed) memset(lane_ramp, RAMP_MISS, 12);
-		if (anim & 1) beat_phase = beat_phase == BEAT - 1 ? 0 : beat_phase + 1;
+		if (anim & 1) beat_phase = beat_phase == beat_frames - 1 ? 0 : beat_phase + 1;
 		tube_colors(mus_theme, beat_phase);
 		twinkle();
 		spr_begin();
@@ -155,12 +243,12 @@ void results(unsigned char failed)
 	} while (!(joytrg(0) & JOY_RUN));
 }
 
-void play(void)
+void play(unsigned char song)
 {
 	unsigned char i, end;
 
 	load_screen(1);
-	game_reset();
+	game_reset(song);
 	text(1, 1, "SCORE", 14);
 	text(25, 1, "STREAK", 14);
 	text(27, 3, "MULT", 14);
@@ -207,8 +295,10 @@ void play(void)
 
 void main(void)
 {
+	unsigned char song, choice, demo_song;
 	init_256x224();
 	set_screen_size(SCR_SIZE_32x32);
+	songs_init();
 	tube_init();
 	load_palette(16, spr_pal_data, 14);
 	set_color(12 * 16 + 1, RGB(6, 7, 7));		/* 12: plain text, zap meter */
@@ -220,8 +310,19 @@ void main(void)
 	set_font_pal(12);
 	load_default_font();
 	load_vram(SPR_BASE, sprites, SPR_WORDS);
+	song = demo_song = 1;
 	for (;;) {
 		demo = title();
-		play();
+		if (demo) {			/* demos take turns */
+			play(demo_song);
+			if (++demo_song > NUM_SONGS) demo_song = 1;
+			continue;
+		}
+		for (;;) {
+			choice = song_select(song);
+			if (!choice) break;
+			song = choice;
+			play(song);
+		}
 	}
 }

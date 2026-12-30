@@ -10,13 +10,14 @@
 
 unsigned int tube_pal[192];
 unsigned char lane_ramp[12];
+unsigned char beat_frames;
+unsigned int ramp_total;
 unsigned char ramp_lo[NUM_RAMPS], ramp_hi[NUM_RAMPS];
 unsigned char dst1_lo[12], dst1_hi[12], dst2_lo[12], dst2_hi[12];
 unsigned char tc_bank;
 unsigned int tc_base;
 unsigned int spoke;
-unsigned char theme_bank[4];
-unsigned int theme_addr[4];
+unsigned char theme_set;		/* first of the current song's four themes */
 
 const unsigned char light[12] = { 0, 0, 2, 2, 4, 6, 6, 6, 4, 4, 2, 0 };
 
@@ -24,16 +25,6 @@ void tube_init(void)
 {
 	unsigned char i;
 	unsigned int a;
-	theme_bank[0] = BANK(theme0); theme_addr[0] = (unsigned int) theme0;
-	theme_bank[1] = BANK(theme1); theme_addr[1] = (unsigned int) theme1;
-	theme_bank[2] = BANK(theme2); theme_addr[2] = (unsigned int) theme2;
-	theme_bank[3] = BANK(theme3); theme_addr[3] = (unsigned int) theme3;
-	a = 0;
-	for (i = 0; i < NUM_RAMPS; ++i) {
-		ramp_lo[i] = a;
-		ramp_hi[i] = a >> 8;
-		a += RAMP_BYTES;
-	}
 	for (i = 0; i < 12; ++i) {	/* lane i is in palettes i and i-1 */
 		a = (unsigned int) tube_pal + ((unsigned int) i << 5) + 2;
 		if (i & 1) a += 14;
@@ -44,6 +35,20 @@ void tube_init(void)
 		dst2_hi[i] = a >> 8;
 	}
 	memset((unsigned char *) tube_pal, 0, 384);
+}
+
+/* Color ramps have one entry per frame of a beat, so their size depends on the tempo. */
+void tube_tempo(void)
+{
+	unsigned char i;
+	unsigned int a;
+	a = 0;
+	for (i = 0; i < NUM_RAMPS; ++i) {
+		ramp_lo[i] = a;
+		ramp_hi[i] = a >> 8;
+		a += (unsigned int) beat_frames * 14;
+	}
+	ramp_total = a;
 }
 
 void tube_copy(void)
@@ -90,18 +95,19 @@ void tube_copy(void)
 #endasm
 }
 
-/* phase: 0..BEAT-1, where 0 puts the beat line on the rim. */
+/* phase: 0..beat_frames-1, where 0 puts the beat line on the rim. */
 void tube_colors(unsigned char theme, unsigned char phase)
 {
 	unsigned int *p;
 	unsigned char i;
 
+	theme += theme_set;
 	tc_bank = theme_bank[theme];
 	tc_base = theme_addr[theme] + (unsigned int) phase * 14;
 	tube_copy();
 
 	fc_bank = tc_bank;
-	fc_src = theme_addr[theme] + (NUM_RAMPS * RAMP_BYTES) + (phase << 1);
+	fc_src = theme_addr[theme] + ramp_total + (phase << 1);
 	fc_dst = (unsigned int) &spoke;
 	fc_len = 2;
 	far_copy();

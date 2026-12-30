@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Compiles the song into patterns, instruments and a note chart.
+"""Compiles the songs into patterns, instruments, color themes and note charts.
 
 Usage: build_songs.py OUTDIR
 
-songs.bin:  256-byte header, then patterns (32 bytes: 16 x note, instrument), then tables.
-  header per song (8 bytes): bars, loop, order offset, theme offset, chart offset
+songN.bin (0 is the title music): an 80-byte header, then patterns (32 bytes: 16 x note,
+instrument), then the order, theme and chart tables. The header is
+  0 bars, 1 loops, 2 order, 4 themes, 6 chart (offsets), 8 frames per row, 9 tempo number,
+  10 level, 11 preview start bar, 12 preview end bar, 13 theme set, 16 length, 24 name, 48 style
 Chart entries: time in frames (u16), lane, sustain length in rows. Ends with 0xFFFF.
 """
 import math, os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'songs'))
-import arena
+import tempo
+from setlist import SONGS, TITLE
 
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
-ROW = 7
+HEADER = 80
 LANES = 12
 NAMES = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 OFF = 1
@@ -42,6 +45,11 @@ WAVES = [
     wave(lambda t: sin(t) + .45 * saw(t) + .25 * sin(2 * t), 1.1),              # 2 bass
     wave(sin),                                                                  # 3 drum body
     wave(lambda t: sin(t) + .5 * sin(2 * t) + .3 * sin(4 * t)),                 # 4 clean/organ
+    wave(lambda t: 1 if t < .25 else -.33, .8),                                 # 5 synth: thin pulse
+    # an airy fifth in one channel, played an octave down like the power chord
+    wave(lambda t: sin(2 * t) + .7 * sin(3 * t) + .35 * sin(4 * t)),            # 6 pad
+    wave(lambda t: 1 if t < .5 else -1),                                        # 7 pluck: square
+    wave(lambda t: saw(t) + .6 * sin(t), .9),                                   # 8 synth bass
 ]
 
 
@@ -69,6 +77,11 @@ ENVS = [
     env([(0, 28), (10, 20), (31, 0)]),              # 9 crash
     env([(0, 27), (6, 24), (31, 21)]),              # 10 harmony lead
     env([(0, 22), (2, 15), (7, 0)]),                # 11 ride
+    env([(0, 31), (6, 27), (31, 22)]),              # 12 synth lead
+    env([(0, 4), (6, 12), (14, 24), (31, 24)]),     # 13 pumping pad
+    env([(0, 21), (3, 15), (12, 0)]),               # 14 pluck
+    env([(0, 31), (6, 27), (14, 20), (31, 12)]),    # 15 synth bass
+    env([(0, 28), (1, 12), (2, 29), (6, 17), (13, 0)]),     # 16 clap
 ]
 # name: wave, envelope, frames per envelope step, period slide per frame, vibrato,
 #       noise frequency (255 = tone only), frame the noise starts, stereo balance
@@ -90,11 +103,17 @@ INS = [
     ('ride',    3, 11, 1, 0, 0, 30, 0, 0xEB),
     ('clank',   3, 7, 1, 0, 0, 12, 0, 0xFF),        # sound effect: missed strum
     ('zap',     1, 8, 2, 24, 0, 255, 0, 0xFF),      # sound effect: superzapper
+    ('synth',   5, 12, 2, 0, 1, 255, 0, 0xFF),
+    ('synth2',  5, 10, 2, 0, 1, 255, 0, 0x9E),
+    ('pump',    6, 13, 1, 0, 0, 255, 0, 0xFE),
+    ('pluck',   7, 14, 1, 0, 0, 255, 0, 0x9D),
+    ('sbass',   8, 15, 1, 0, 0, 255, 0, 0xFF),
+    ('clap',    3, 16, 1, 0, 0, 25, 0, 0xFF),
 ]
+OCTAVE_DOWN = ('chord', 'mute', 'pump')         # waves that hold two cycles of the root
 IDX = {i[0]: n for n, i in enumerate(INS)}
 DRUM = {'K': (57, 'kick'), 'S': (62, 'snare'), 'T': (60, 'tom'), 't': (54, 'tom')}
-CYM = {'h': (60, 'hat'), 'o': (60, 'open'), 'C': (60, 'crash'), 'r': (60, 'ride')}
-G_MAJOR = [0, 2, 4, 6, 7, 9, 11]
+CYM = {'h': (60, 'hat'), 'o': (60, 'open'), 'C': (60, 'crash'), 'r': (60, 'ride'), 'P': (60, 'clap')}
 
 
 def parse(bar):
@@ -108,19 +127,18 @@ def parse(bar):
     return out
 
 
-def third_below(m):
+def third_below(m, scale):
     k = 0
     while k < 2:
         m -= 1
-        k += m % 12 in G_MAJOR
+        k += m % 12 in scale
     return m
 
 
 def tonal(bar, ins):
     pat = [(0, 0)] * 16
     for row, m, l in parse(bar):
-        # the chord wave holds two cycles, so it is played an octave down
-        shift = -12 if ins in ('chord', 'mute') else 0
+        shift = -12 if ins in OCTAVE_DOWN else 0
         pat[row] = (OFF, 0) if m is None else (m + shift, IDX[ins])
     return pat
 
@@ -130,14 +148,12 @@ def hits(bar, table):
     return [(0, 0) if c == '.' else (table[c][0], IDX[table[c][1]]) for c in bar]
 
 
-patterns = {}
-
-
-def pattern(p):
+def pattern(p, patterns):
     return patterns.setdefault(tuple(p), len(patterns))
 
 
 def compile_song(song):
+    patterns = {}
     order, themes, events, bar_no = [], [], [], 0
     for s in song['sections']:
         n = len(s.gtr)
@@ -149,34 +165,34 @@ def compile_song(song):
         for i in range(n):
             gtr = tonal(s.gtr[i], s.gtr_ins)
             if s.lead == 'harmony':
-                lead = [(third_below(m), IDX[s.lead_ins]) if m > OFF else (m, 0) for m, _ in gtr]
+                lead = [(third_below(m, song['scale']), IDX[s.lead_ins]) if m > OFF else (m, 0) for m, _ in gtr]
             elif s.lead == 'echo':          # the solo repeated 3 rows later, softer
                 src = [lead_rows[i * 16 + r - 3] if i * 16 + r >= 3 else (0, 0) for r in range(16)]
-                lead = [(m, IDX['clean']) if m else (0, 0) for m, _ in src]
+                lead = [(m, IDX['pluck' if s.lead_ins == 'pluck' else 'clean']) if m else (0, 0) for m, _ in src]
             else:
                 lead = tonal(at(s.lead, i), s.lead_ins)
-            chans = [gtr, lead, tonal(at(s.rhythm, i), s.rhythm_ins), tonal(at(s.bass, i), 'bass'),
+            chans = [gtr, lead, tonal(at(s.rhythm, i), s.rhythm_ins), tonal(at(s.bass, i), 'sbass' if s.gtr_ins == 'synth' else 'bass'),
                      hits(s.kick[i], DRUM), hits(s.hats[i], CYM)]
-            order += [pattern(c) for c in chans]
+            order += [pattern(c, patterns) for c in chans]
             themes.append(s.theme)
             for r, m, l in parse(s.gtr[i]):
                 if m:
                     events.append((bar_no * 16 + r, m, l, s))
             bar_no += 1
-    return order, themes, chart(events) if song['chart'] else []
+    return patterns, order, themes, chart(events, song['row'])
 
 
-def chart(events):
+def chart(events, frames):
     """Turn the guitar part into lanes: the melody's contour steers around the tube.
 
     Never closer than an eighth note, and never farther than the claw can travel."""
-    out, lane, last_row, last_m, sec = [], 3, -99, None, None
+    out, lane, last_row, last_m = [], 3, -99, None
     for row, m, l, s in events:
         gap = row - last_row
         if gap < 2:
             continue
         reach = 1 if gap <= 2 else 2 if gap <= 5 else 3
-        if s is not sec and s.lanes and not s.lanes[0] <= lane <= s.lanes[1]:
+        if s.lanes and not s.lanes[0] <= lane <= s.lanes[1]:
             # walk home from wherever the solo ended, by the short way round
             step = min(reach, 3)
             lane = (lane + (step if lane > 8 else -step)) % LANES
@@ -190,33 +206,78 @@ def chart(events):
                 lane += d
             else:                                   # solo: keep circling the whole tube
                 lane = (lane + (-step if row // 64 % 2 else step)) % LANES
-        out.append((row * ROW, lane, l if l >= 6 else 0))
-        last_row, last_m, sec = row, m, s
+        out.append((row * frames, lane, l if l >= 6 else 0))
+        last_row, last_m = row, m
+    assert all(0 <= lane < LANES for _, lane, _ in out)
     return out
 
 
-compiled = [compile_song(s) for s in arena.SONGS]
-assert len(patterns) < 256
-blob = bytearray(256)
-for p in patterns:
-    for n, i in p:
-        blob += bytes((n, i))
-for k, (song, (order, themes, ch)) in enumerate(zip(arena.SONGS, compiled)):
+def pack(song, number, theme_set):
+    patterns, order, themes, ch = compile_song(song)
+    assert len(patterns) < 256
+    blob = bytearray(HEADER)
+    for p in patterns:
+        for n, i in p:
+            blob += bytes((n, i))
+    if number == 0:
+        ch = []
     o = len(blob); blob += bytes(order)
     t = len(blob); blob += bytes(themes)
     c = len(blob)
     for time, lane, l in ch:
         blob += struct.pack('<HBB', time, lane, l)
     blob += b'\xff\xff\0\0'
-    blob[k * 8:k * 8 + 8] = struct.pack('<BBHHH', len(themes), song['loop'], o, t, c)
-    print(song['name'], len(themes), 'bars,', len(ch), 'notes,', sum(1 for x in ch if x[2]), 'sustains')
-assert len(blob) <= 8192, len(blob)
-open(os.path.join(OUT, 'songs.bin'), 'wb').write(blob)
-print('patterns', len(patterns), 'bytes', len(blob))
+    first = 0
+    for s in song['sections']:
+        if s.name == song['preview']:
+            break
+        first += len(s.gtr)
+    secs = round(len(themes) * 16 * song['row'] / 59.82)
+    name, style = song['name'].center(20).rstrip(), song['style'].center(20).rstrip()
+    assert len(name) <= 20 and len(style) <= 20
+    blob[:HEADER] = struct.pack('<BBHHHBBBBBBxx8s24s24s8x', len(themes), number == 0, o, t, c,
+                                song['row'], tempo.TEMPI.index(song['row']), song['level'],
+                                first, first + len(s.gtr), theme_set,
+                                b'%d:%02d' % divmod(secs, 60), name.encode(), style.encode())
+    assert len(blob) <= 8192, '%s is too big: %d bytes' % (song['name'], len(blob))
+    open(os.path.join(OUT, 'song%d.bin' % number), 'wb').write(blob)
+    print('%s: %d bars, %d notes, %d sustains, %d bytes' % (
+        song['name'], len(themes), len(ch), sum(1 for x in ch if x[2]), len(blob)))
+
+
+assert 1 <= len(SONGS) <= LANES
+theme_sets = []                 # songs with the same tempo and colors share a set
+for number, song in enumerate([TITLE] + SONGS):
+    key = (song['row'], song['themes'])
+    if key not in theme_sets:
+        theme_sets.append(key)
+        for t, colors in enumerate(song['themes']):
+            ws = tempo.theme(song['row'], colors)
+            with open(os.path.join(OUT, 'theme%d_%d.bin' % (len(theme_sets) - 1, t)), 'wb') as f:
+                f.write(struct.pack('<%dH' % len(ws), *ws))
+    pack(song, number, theme_sets.index(key))
+
+# Everything the game needs to find the songs, so adding one means editing only setlist.py
+with open(os.path.join(OUT, 'songs.h'), 'w') as f:
+    n, m = len(SONGS) + 1, len(theme_sets) * 4
+    f.write('/* Generated by tools/build_songs.py */\n#define NUM_SONGS %d\n' % len(SONGS))
+    for i in range(n):
+        f.write('#incbin(song%d, "gen/song%d.bin");\n' % (i, i))
+    for i in range(m):
+        f.write('#incbin(theme%d_%d, "gen/theme%d_%d.bin");\n' % ((i // 4, i % 4) * 2))
+    f.write('unsigned char song_bank[%d], theme_bank[%d];\nunsigned int song_addr[%d], theme_addr[%d];\n'
+            % (n, m, n, m))
+    f.write('void songs_init(void)\n{\n')
+    for i in range(n):
+        f.write('\tsong_bank[%d] = BANK(song%d); song_addr[%d] = (unsigned int) song%d;\n' % (i, i, i, i))
+    for i in range(m):
+        t = 'theme%d_%d' % (i // 4, i % 4)
+        f.write('\ttheme_bank[%d] = BANK(%s); theme_addr[%d] = (unsigned int) %s;\n' % (i, t, i, t))
+    f.write('}\n')
 
 per = [0] * 24 + [min(4095, round(3579545 / 32 / (440 * 2 ** ((m - 69) / 12)))) for m in range(24, 100)]
 with open(os.path.join(OUT, 'music.h'), 'w') as f:
-    f.write('/* Generated by tools/build_songs.py */\n#define ROW_FRAMES %d\n' % ROW)
+    f.write('/* Generated by tools/build_songs.py */\n')
     for i in INS:
         f.write('#define INS_%s %d\n' % (i[0].upper(), IDX[i[0]]))
 

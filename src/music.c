@@ -4,10 +4,17 @@
 #define CH_FX	5		/* cymbals, borrowed for sound effects */
 
 unsigned char mus_on, mus_loop, mus_bars, mus_bar, mus_row, mus_cnt;
+unsigned char mus_first;		/* bar to loop back to */
+unsigned char mus_song;		/* 0 = title music, then 1 .. NUM_SONGS */
+unsigned char row_frames, mus_tempo;
 unsigned char mus_theme;
 unsigned char gtr_mute;
 unsigned int mus_order, mus_themes, mus_chart;
-unsigned char song_head[8];
+unsigned char song_head[80];	/* layout: see tools/build_songs.py */
+#define SONG_LEVEL	song_head[10]
+#define SONG_LENGTH	(song_head + 16)
+#define SONG_NAME	(song_head + 24)
+#define SONG_STYLE	(song_head + 48)
 unsigned char bar_pat[6];
 unsigned char bar_rows[192];	/* 6 channels x 16 rows x (note, instrument) */
 
@@ -19,8 +26,8 @@ const signed char wobble[16] = { 0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3, -3, -3, 
 
 void song_read(unsigned int offset, unsigned int dst, unsigned int len)
 {
-	fc_bank = BANK(songs);
-	fc_src = (unsigned int) songs + offset;
+	fc_bank = song_bank[mus_song];
+	fc_src = song_addr[mus_song] + offset;
 	fc_dst = dst;
 	fc_len = len;
 	far_copy();
@@ -43,17 +50,32 @@ void mus_silence(void)
 /* Read a song's header, and leave the chart position in mus_chart. */
 void mus_open(unsigned char song)
 {
-	song_read(song << 3, (unsigned int) song_head, 8);
+	mus_song = song;
+	song_read(0, (unsigned int) song_head, 80);
 	mus_bars = song_head[0];
 	mus_loop = song_head[1];
 	mus_order = song_head[2] + ((unsigned int) song_head[3] << 8);
 	mus_themes = song_head[4] + ((unsigned int) song_head[5] << 8);
 	mus_chart = song_head[6] + ((unsigned int) song_head[7] << 8);
-	mus_bar = mus_row = mus_cnt = 0;
+	row_frames = song_head[8];
+	mus_tempo = song_head[9];
+	beat_frames = row_frames << 2;
+	theme_set = song_head[13] << 2;
+	tube_tempo();
+	mus_first = mus_bar = mus_row = mus_cnt = 0;
 	gtr_mute = 0;
 	fx_time = 0;
 	mus_on = 0;
 	song_read(mus_themes, (unsigned int) &mus_theme, 1);
+}
+
+/* Loop just the preview section of the open song. */
+void mus_preview(void)
+{
+	mus_first = mus_bar = song_head[11];
+	mus_bars = song_head[12];
+	mus_loop = 1;
+	mus_on = 1;
 }
 
 void note_on(unsigned char c, unsigned char note, unsigned char ins)
@@ -93,7 +115,7 @@ void mus_row_start(void)
 		song_read(mus_order + (unsigned int) mus_bar * 6, (unsigned int) bar_pat, 6);
 		song_read(mus_themes + mus_bar, (unsigned int) &mus_theme, 1);
 		for (c = 0; c < 6; ++c)
-			song_read(256 + ((unsigned int) bar_pat[c] << 5),
+			song_read(80 + ((unsigned int) bar_pat[c] << 5),
 				(unsigned int) bar_rows + ((unsigned int) c << 5), 32);
 	}
 	p = bar_rows + (mus_row << 1);
@@ -146,12 +168,12 @@ void mus_tick(void)
 {
 	if (mus_on) {
 		if (!mus_cnt) mus_row_start();
-		if (++mus_cnt == ROW_FRAMES) {
+		if (++mus_cnt == row_frames) {
 			mus_cnt = 0;
 			if (++mus_row == 16) {
 				mus_row = 0;
 				if (++mus_bar == mus_bars) {
-					mus_bar = 0;
+					mus_bar = mus_first;
 					if (!mus_loop) mus_on = 0;
 				}
 			}
