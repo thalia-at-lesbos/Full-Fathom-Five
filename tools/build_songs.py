@@ -276,8 +276,8 @@ def pack(song, number, theme_set):
             break
         first += len(s.gtr)
     secs = round(len(themes) * 8 * sum(song['row']) / 59.82)
-    name, style = song['name'].center(20).rstrip(), song['style'].center(20).rstrip()
-    assert len(name) <= 20 and len(style) <= 20
+    name, style = song['name'].center(16).rstrip(), song['style'].center(16).rstrip()
+    assert len(name) <= 16 and len(style) <= 16, 'names and styles: 16 characters at most'
     blob[:HEADER] = struct.pack('<BBHHHBBBBBBH8s24s24s8x', len(themes), number == 0, o, t, c,
                                 song['row'][0], song['row'][1], song['level'],
                                 first, first + len(s.gtr), theme_set, path,

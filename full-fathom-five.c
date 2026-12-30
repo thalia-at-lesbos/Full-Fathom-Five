@@ -122,8 +122,9 @@ unsigned char song_select(unsigned char song)
 	unsigned char i, pad, wait, move;
 
 	load_screen(1);
-	panel();
-	text(10, 8, "SELECT SONG", 14);
+	for (i = 10; i < 18; ++i) text(8, i, "                ", 12);	/* small, to show off the tube */
+	text(1, 1, "SELECT", 14);
+	text(1, 2, "SONG", 14);
 	text(1, 25, "II-BACK", 12);
 	text(25, 25, "I-PLAY", 12);
 	memset(lane_flash, 0, 12);
@@ -134,22 +135,22 @@ unsigned char song_select(unsigned char song)
 			mus_silence();
 			song_open(song);
 			claw = song <= 4 ? 4 - song : 16 - song;
-			text(6, 10, "                    ", 12);
-			text(6, 11, "                    ", 12);
-			text(6, 10, SONG_NAME, 12);
-			text(6, 11, SONG_STYLE, 14);
+			text(8, 10, "                ", 12);
+			text(8, 11, "                ", 12);
+			text(8, 10, SONG_NAME, 12);
+			text(8, 11, SONG_STYLE, 14);
 			text(9, 13, "LENGTH", 12);
 			text(18, 13, SONG_LENGTH, 12);
-			text(9, 15, "LEVEL         ", 12);
-			for (i = 0; i < SONG_LEVEL; ++i) text(18 + i, 15, "*", 14);
-			text(9, 17, "BEST", 12);
-			put_number(best_score[song], 5, 17, 17);
-			text(22, 17, best_score[song] ? "0" : " ", 12);
-			text(12, 19, "<", 14);
-			text(18, 19, ">", 14);
-			text(15, 19, "/", 12);
-			put_number(song, 2, 13, 19);
-			put_number(NUM_SONGS, NUM_SONGS < 10 ? 1 : 2, 16, 19);
+			text(9, 14, "LEVEL         ", 12);
+			for (i = 0; i < SONG_LEVEL; ++i) text(18 + i, 14, "*", 14);
+			text(9, 15, "BEST", 12);
+			put_number(best_score[song], 5, 17, 15);
+			text(22, 15, best_score[song] ? "0" : " ", 12);
+			text(12, 17, "<", 14);
+			text(18, 17, ">", 14);
+			text(15, 17, "/", 12);
+			put_number(song, 2, 13, 17);
+			put_number(NUM_SONGS, NUM_SONGS < 10 ? 1 : 2, 16, 17);
 			lane_flash[claw] = 16;
 			wait = 30;
 			move = 0;

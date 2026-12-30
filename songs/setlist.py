@@ -1,6 +1,6 @@
 """The songs in the game, in song select order (12 at most; the tube has 12 lanes).
 
-name and style: up to 20 characters. level: 1-5 stars. preview: the section played on song
+name and style: up to 16 characters. level: 1-5 stars. preview: the section played on song
 select. gap: the closest two notes may be, in sixteenths (2 unless given; higher is easier).
 """
 import afrobeat, anchors, arena, deep_house, dub_techno, funk, groove_metal, indie_dance
