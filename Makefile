@@ -8,10 +8,10 @@ all: full-fathom-five.pce
 full-fathom-five.pce: $(SRC) $(GEN)
 	$(ENV) hucc -O2 -fno-recursive -gC full-fathom-five.c
 
-gen/tables.h: tools/build_assets.py tools/tempo.py
+gen/tables.h: tools/build_assets.py tools/geometry.py tools/colors.py
 	python3 tools/build_assets.py gen
 
-gen/music.h gen/songs.h &: tools/build_songs.py tools/tempo.py $(wildcard songs/*.py)
+gen/music.h gen/songs.h &: tools/build_songs.py tools/geometry.py tools/colors.py $(wildcard songs/*.py)
 	python3 tools/build_songs.py gen
 
 run: full-fathom-five.pce

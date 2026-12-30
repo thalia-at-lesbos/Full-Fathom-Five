@@ -24,6 +24,16 @@ Best scores are kept until the console is switched off.
 | --- | --- | --- | --- |
 | Voltage Heart | Arena rock | 128 BPM | 3 |
 | Neon Undertow | Electropop | 112 BPM | 2 |
+| Low Tide | Deep house | 120 BPM | 1 |
+| Mirror Bay | Nu-disco | 120 BPM | 3 |
+| Anchors Up | Arena rock | 138 BPM | 4 |
+| Salt and Static | Indie dance | 120 BPM | 2 |
+| Sea Legs | Funk | 106 BPM | 4 |
+| Splash! | K-pop | 128 BPM | 3 |
+| Depth Sounder | Dub techno | 120 BPM | 1 |
+| Kraken | Groove metal | 106 BPM | 5 |
+| Harbor Sun | Afrobeat | 112 BPM | 3 |
+| Marea Alta | Reggaeton | 94 BPM | 2 |
 
 ## Building
 
@@ -66,18 +76,22 @@ already open, `make run` loads the game in the existing window.
 - `src/video.c`: sprite table, frame sync and far-memory copies
 - `tools/build_assets.py`: projects and rasterizes all the 3D polygon art
 - `tools/build_songs.py`: compiles songs, and derives each note chart from the player's part
-- `tools/tempo.py`: supported tempos and the tube's color ramps
+- `tools/geometry.py`: the tube's shape and the path notes take
+- `tools/colors.py`: the tube's color themes
 - `songs/setlist.py`: the songs in the game
 
 ## Adding a song
 
-1. Write `songs/yoursong.py`, using `arena.py` or `neon.py` as a guide. Each bar is 16
+1. Write `songs/yoursong.py`, using `reggaeton.py` or another song as a guide. Each bar is 16
    sixteenth-notes written as `NOTE:LENGTH`, and `section.py` explains the fields.
 2. Add it to `SONGS` in `songs/setlist.py`, with its name, style, level and preview section.
-3. Run `make`. The song select screen picks it up. There is room for 12.
+3. Run `make`. The song select screen picks it up. The tube has 12 lanes and all are
+   taken, so a new song has to replace one.
 
 The chart follows the player's part automatically: melody direction steers the lanes, and notes
 at least 6 sixteenths long become sustains.
 
-Each song has four color themes, its own 8 KB of space (these two use about 4 KB) and one of the
-tempos in `tools/tempo.py`: 7 frames per sixteenth is 128 BPM, and 8 is 112 BPM.
+Each song has four color themes, up to 8 KB of space (most use about 4 KB) and its own tempo:
+`ROW` gives the frames in even and odd sixteenths. `(7, 7)` is 128 BPM, `(8, 7)` is 120 BPM with
+a light swing, and `(10, 7)` swings hard. BPM is about 1795 divided by their sum. The two can add
+up to 19 at most.

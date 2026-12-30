@@ -1,7 +1,7 @@
 """Demo song: "Voltage Heart", an original arena rock anthem. 128 BPM, 48 bars, 90 seconds."""
 from section import Section, arp, eighths, push
 
-ROW = 7
+ROW = (7, 7)
 SCALE = [0, 2, 4, 6, 7, 9, 11]          # G major, for the harmony part
 THEMES = [      # checker A, checker B, beat line, spokes
     ((.8, .4, 4.6), (.2, .1, 1.8), (2, 5, 7), (2, 3, 7)),       # verse: indigo
@@ -70,7 +70,7 @@ SECTIONS = [
             BEAT2 * 3 + [BEAT2[0], FILL], ([CR(R8)] + [R8] * 3) * 2, (0, 5)),
     Section('verse2', 0, VERSE, 'chord', V_ARP, 'clean', V_CHUG, 'mute', V_BASS,
             BEAT1 + [BEAT1[0], ROLL], [CR(HAT), HAT, HAT, OPEN], (0, 5)),
-    Section('solo', 3, SOLO, 'lead', 'echo', 'lead2', chord(S_ROOT), 'chord', bass(S_ROOT),
+    Section('solo', 3, SOLO, 'lead', 'echo', 'clean', chord(S_ROOT), 'chord', bass(S_ROOT),
             BEAT2 * 3 + [BEAT2[0], ROLL], ([CR(R8)] + [R8] * 3) * 2, None),
     Section('chorus2', 2, CHORUS, 'lead', 'harmony', 'lead2', chord(C_ROOT), 'chord', bass(C_ROOT),
             BEAT2 * 3 + [BEAT2[0], FILL], ([CR(R8)] + [CR(R8)] + [R8] * 2) * 2, (0, 5)),

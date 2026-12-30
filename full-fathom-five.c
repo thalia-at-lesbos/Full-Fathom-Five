@@ -140,13 +140,13 @@ unsigned char song_select(unsigned char song)
 			text(6, 11, SONG_STYLE, 14);
 			text(9, 13, "LENGTH", 12);
 			text(18, 13, SONG_LENGTH, 12);
-			text(9, 15, "LEVEL       ", 12);
+			text(9, 15, "LEVEL         ", 12);
 			for (i = 0; i < SONG_LEVEL; ++i) text(18 + i, 15, "*", 14);
 			text(9, 17, "BEST", 12);
 			put_number(best_score[song], 5, 17, 17);
 			text(22, 17, best_score[song] ? "0" : " ", 12);
-			if (song > 1) text(12, 19, "<", 14); else text(12, 19, " ", 14);
-			if (song < NUM_SONGS) text(18, 19, ">", 14); else text(18, 19, " ", 14);
+			text(12, 19, "<", 14);
+			text(18, 19, ">", 14);
 			text(15, 19, "/", 12);
 			put_number(song, 2, 13, 19);
 			put_number(NUM_SONGS, NUM_SONGS < 10 ? 1 : 2, 16, 19);
@@ -158,10 +158,12 @@ unsigned char song_select(unsigned char song)
 		spr_begin();
 		draw_claw();
 		tube_shade(beat_count);
-		for (i = 1; i <= NUM_SONGS; ++i) {
+#if NUM_SONGS < 12
+		for (i = 1; i <= NUM_SONGS; ++i) {	/* light the lanes that hold a song */
 			pad = i <= 4 ? 4 - i : 16 - i;
 			lane_ramp[pad] = RAMP_FLASH + 3;
 		}
+#endif
 		lane_ramp[claw] = RAMP_CLAW + (claw & 1);
 		if (lane_flash[claw]) {
 			--lane_flash[claw];
@@ -186,12 +188,12 @@ unsigned char song_select(unsigned char song)
 		pad = joytrg(0);
 		if (pad & (JOY_RUN | JOY_I)) return song;
 		if (pad & JOY_II) return 0;
-		if ((pad & JOY_RIGHT) && song < NUM_SONGS) {
-			++song;
+		if (pad & JOY_RIGHT) {
+			if (++song > NUM_SONGS) song = 1;
 			move = 1;
 		}
-		if ((pad & JOY_LEFT) && song > 1) {
-			--song;
+		if (pad & JOY_LEFT) {
+			if (--song == 0) song = NUM_SONGS;
 			move = 1;
 		}
 	}

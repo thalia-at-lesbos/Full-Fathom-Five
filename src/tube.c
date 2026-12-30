@@ -11,8 +11,8 @@
 unsigned int tube_pal[192];
 unsigned char lane_ramp[12];
 unsigned char beat_frames;
-unsigned int ramp_total;
-unsigned char ramp_lo[NUM_RAMPS], ramp_hi[NUM_RAMPS];
+unsigned char slice_at[7];		/* where each depth slice reads its color */
+unsigned int slice_color[7];
 unsigned char dst1_lo[12], dst1_hi[12], dst2_lo[12], dst2_hi[12];
 unsigned char tc_bank;
 unsigned int tc_base;
@@ -37,20 +37,8 @@ void tube_init(void)
 	memset((unsigned char *) tube_pal, 0, 384);
 }
 
-/* Color ramps have one entry per frame of a beat, so their size depends on the tempo. */
-void tube_tempo(void)
-{
-	unsigned char i;
-	unsigned int a;
-	a = 0;
-	for (i = 0; i < NUM_RAMPS; ++i) {
-		ramp_lo[i] = a;
-		ramp_hi[i] = a >> 8;
-		a += (unsigned int) beat_frames * 14;
-	}
-	ramp_total = a;
-}
-
+/* A ramp is one beat of tube wall: 128 colors, 256 bytes, so an 8-bit index wraps
+   around it by itself. Pick 7 colors per lane and store them in both its palettes. */
 void tube_copy(void)
 {
 #asm
@@ -65,16 +53,60 @@ void tube_copy(void)
 	lda	#14
 	sta	ram_tii_len
 	stz	ram_tii_len+1
+	lda	#low(_slice_color)
+	sta	ram_tii_src
+	lda	#high(_slice_color)
+	sta	ram_tii_src+1
+	lda	_tc_base
+	sta	<__ptr
 	clx
 .tube_lane:
-	ldy	_lane_ramp, x
+	lda	_lane_ramp, x
 	clc
-	lda	_tc_base
-	adc	_ramp_lo, y
-	sta	ram_tii_src
-	lda	_tc_base+1
-	adc	_ramp_hi, y
-	sta	ram_tii_src+1
+	adc	_tc_base+1
+	sta	<__ptr+1
+	ldy	_slice_at+0
+	lda	[__ptr], y
+	sta	_slice_color+0
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+1
+	ldy	_slice_at+1
+	lda	[__ptr], y
+	sta	_slice_color+2
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+3
+	ldy	_slice_at+2
+	lda	[__ptr], y
+	sta	_slice_color+4
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+5
+	ldy	_slice_at+3
+	lda	[__ptr], y
+	sta	_slice_color+6
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+7
+	ldy	_slice_at+4
+	lda	[__ptr], y
+	sta	_slice_color+8
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+9
+	ldy	_slice_at+5
+	lda	[__ptr], y
+	sta	_slice_color+10
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+11
+	ldy	_slice_at+6
+	lda	[__ptr], y
+	sta	_slice_color+12
+	iny
+	lda	[__ptr], y
+	sta	_slice_color+13
 	lda	_dst1_lo, x
 	sta	ram_tii_dst
 	lda	_dst1_hi, x
@@ -87,7 +119,9 @@ void tube_copy(void)
 	jsr	ram_tii
 	inx
 	cpx	#12
-	bne	.tube_lane
+	beq	.tube_done
+	jmp	.tube_lane
+.tube_done:
 	pla
 	tam4
 	pla
@@ -95,19 +129,25 @@ void tube_copy(void)
 #endasm
 }
 
+const unsigned char slice_start[7] = { 18, 54, 92, 128, 164, 202, 238 };
+
 /* phase: 0..beat_frames-1, where 0 puts the beat line on the rim. */
 void tube_colors(unsigned char theme, unsigned char phase)
 {
 	unsigned int *p;
+	unsigned int pos;
 	unsigned char i;
 
 	theme += theme_set;
 	tc_bank = theme_bank[theme];
-	tc_base = theme_addr[theme] + (unsigned int) phase * 14;
+	tc_base = theme_addr[theme];
+	pos = ((unsigned int) phase << 7) / beat_frames;
+	pos <<= 1;
+	for (i = 0; i < 7; ++i) slice_at[i] = slice_start[i] + pos;
 	tube_copy();
 
 	fc_bank = tc_bank;
-	fc_src = theme_addr[theme] + ramp_total + (phase << 1);
+	fc_src = tc_base + (NUM_RAMPS << 8) + pos;
 	fc_dst = (unsigned int) &spoke;
 	fc_len = 2;
 	far_copy();

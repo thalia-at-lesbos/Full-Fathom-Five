@@ -6,7 +6,8 @@
 unsigned char mus_on, mus_loop, mus_bars, mus_bar, mus_row, mus_cnt;
 unsigned char mus_first;		/* bar to loop back to */
 unsigned char mus_song;		/* 0 = title music, then 1 .. NUM_SONGS */
-unsigned char row_frames, mus_tempo;
+unsigned char row_even, row_odd;	/* frames per row; uneven rows make swing */
+unsigned char pair_frames;	/* the two added together */
 unsigned char mus_theme;
 unsigned char gtr_mute;
 unsigned int mus_order, mus_themes, mus_chart;
@@ -57,11 +58,11 @@ void mus_open(unsigned char song)
 	mus_order = song_head[2] + ((unsigned int) song_head[3] << 8);
 	mus_themes = song_head[4] + ((unsigned int) song_head[5] << 8);
 	mus_chart = song_head[6] + ((unsigned int) song_head[7] << 8);
-	row_frames = song_head[8];
-	mus_tempo = song_head[9];
-	beat_frames = row_frames << 2;
+	row_even = song_head[8];
+	row_odd = song_head[9];
+	pair_frames = row_even + row_odd;
+	beat_frames = pair_frames << 1;
 	theme_set = song_head[13] << 2;
-	tube_tempo();
 	mus_first = mus_bar = mus_row = mus_cnt = 0;
 	gtr_mute = 0;
 	fx_time = 0;
@@ -166,9 +167,11 @@ void mus_channels(void)
 
 void mus_tick(void)
 {
+	unsigned char len;
 	if (mus_on) {
 		if (!mus_cnt) mus_row_start();
-		if (++mus_cnt == row_frames) {
+		len = mus_row & 1 ? row_odd : row_even;
+		if (++mus_cnt == len) {
 			mus_cnt = 0;
 			if (++mus_row == 16) {
 				mus_row = 0;

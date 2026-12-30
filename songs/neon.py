@@ -1,7 +1,7 @@
 """Second song: "Neon Undertow", original electropop. 112 BPM, 40 bars, 86 seconds."""
 from section import Section, arp
 
-ROW = 8
+ROW = (8, 8)
 SCALE = [0, 2, 4, 5, 7, 9, 11]          # C major / A minor, for the harmony part
 THEMES = [      # checker A, checker B, beat line, spokes
     ((0, 2.2, 4.8), (.4, .2, 1.8), (7, 2, 6), (1, 6, 7)),       # verse: deep blue
